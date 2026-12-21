@@ -17,4 +17,5 @@ Vanilla HTML5 Canvas Asteroids clone. No dependencies, no bundler, no package.js
 - Game loop uses `requestAnimationFrame` with `dt` clamped to `0.05s`; all physics/scoring constants are per-second.
 - Input is tracked by `e.code` (`ArrowLeft`, `ArrowRight`, `ArrowUp`, `Space`); `justPressed`/`pressed()` is edge-triggered, `keys` is held state. `Space` restarts from game over.
 - World is toroidal via `wrap()`; entities moving near edges must wrap.
+- "Velocidad" power-up: spawned with p=15% when an asteroid is destroyed; touching it sets `ship.speedTimer = 5`, multiplies thrust ×2, resets to 5 if picked again, and is cancelled on death / level change (bar in HUD while active).
 - README's "Características" mentions power-ups and a shooting-star asteroid type that do not exist in `game.js` — treat `game.js` as source of truth.
