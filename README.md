@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `1`–`4`   | Cambiar de skin |
 
 ## Puntuación
 
@@ -38,9 +39,28 @@ Luego visita `http://localhost:3000`.
 | Mediano   | 50     |
 | Pequeño   | 100    |
 
+## Skins
+
+La apariencia de la nave se puede cambiar con las teclas `1`–`4`. Las skins disponibles son:
+
+| Tecla | Skin |
+| ----- | ---- |
+| `1` | Clásica |
+| `2` | Neón |
+| `3` | Acero |
+| `4` | Aurora |
+
+La selección se guarda en `localStorage` y solo afecta a la apariencia (no cambia la física ni la puntuación).
+
+## Planetas
+
+Nombres de los planetas del sistema solar: Mercurio, Venus, Tierra, Marte, Júpiter, Saturno, Urano, Neptuno.
+
 ## Características
 
 - 3 vidas con invencibilidad temporal al reaparecer (parpadeo)
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Power-up "Velocidad": al ser recogido, la nave se mueve al doble de velocidad durante 5 segundos (recoger otro reinicia el tiempo; al morir o pasar de nivel se cancela)
+- Sistema de skins: cambiar la apariencia de la nave con las teclas `1`–`4`; la selección se persiste en `localStorage` (solo cosmética)
+- Nombres de los planetas del sistema solar (Mercurio, Venus, Tierra, Marte, Júpiter, Saturno, Urano, Neptuno)
