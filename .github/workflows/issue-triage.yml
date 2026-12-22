@@ -14,64 +14,97 @@ concurrency:
 
 jobs:
   triage:
-    name: Etiquetar issue
+    name: Enriquecer y etiquetar issue
     if: github.event.issue.user.type != 'Bot'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Aplicar etiquetas por palabras clave
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Preparar entrada y contexto
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
+          AI_DIR: ${{ runner.temp }}/triage-ia
         run: |
           set -euo pipefail
+          mkdir -p "$AI_DIR"
+          node .github/scripts/triage-issue.mjs prompt > "$AI_DIR/instrucciones.txt"
+          node .github/scripts/triage-issue.mjs data > "$AI_DIR/entrada.json"
+          node .github/scripts/triage-issue.mjs context .github/code-map.md game.js > "$AI_DIR/contexto-game.txt"
+          : > "$AI_DIR/salida.txt"
+          cat > "$AI_DIR/opencode.json" <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              { "action": "*", "resource": "*", "effect": "deny" }
+            ]
+          }
+          JSON
 
-          text="${ISSUE_TITLE:-}"$'\n'"${ISSUE_BODY:-}"
-          shopt -s nocasematch
+      - name: Generar enriquecimiento con IA
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_MODELS: |
+            opencode/big-pickle
+            opencode/deepseek-v4.1-flash-free
+            opencode/mimo-v2.6-flash-free
+          AI_DIR: ${{ runner.temp }}/triage-ia
+        run: |
+          set -euo pipefail
+          : > "$AI_DIR/salida.txt"
+          rm -f "$AI_DIR/modelo.txt"
 
-          labels=()
-          if [[ "$text" =~ (error|fallo|falla|bug|crash|no funciona|roto|rota|se rompe|problema|excepci[oó]n|pantalla en blanco) ]]; then
-            labels+=("bug")
-          fi
-          if [[ "$text" =~ (mejora|nueva funcionalidad|nueva caracter[ií]stica|feature|a[ñn]adir|agregar|implementar|sugerencia|ser[ií]a (bueno|genial)) ]]; then
-            labels+=("enhancement")
-          fi
-          if [[ "$text" =~ (pregunta|duda|ayuda|consulta|no entiendo) ]]; then
-            labels+=("question")
-          fi
-          if [[ "$text" =~ (documentaci[oó]n|readme|docs|ortograf[ií]a|typo) ]]; then
-            labels+=("documentation")
-          fi
-
-          if [ ${#labels[@]} -eq 0 ]; then
-            labels=("needs-triage")
-            matched=false
-          else
-            matched=true
+          if [ -z "${OPENCODE_API_KEY:-}" ]; then
+            echo "::warning::OPENCODE_API_KEY no está configurado; se aplicará el respaldo."
+            exit 0
           fi
 
-          declare -A colors=(
-            [bug]="d73a4a"
-            [enhancement]="a2eeef"
-            [question]="d876e3"
-            [documentation]="0075ca"
-            [needs-triage]="fbca04"
-          )
+          if ! curl -fsSL https://opencode.ai/install | bash; then
+            echo "::warning::No se pudo instalar OpenCode; se aplicará el respaldo."
+            exit 0
+          fi
+          export PATH="$HOME/.opencode/bin:$PATH"
 
-          for label in "${labels[@]}"; do
-            gh label create "$label" --repo "$REPO" --color "${colors[$label]}" >/dev/null 2>&1 || true
+          cd "$AI_DIR"
+          mapfile -t MODELS <<< "$OPENCODE_MODELS"
+          intento=0
+
+          for model in "${MODELS[@]}"; do
+            if [ -z "$model" ]; then
+              continue
+            fi
+            intento=$((intento + 1))
+            salida_intento="$AI_DIR/salida-intento-${intento}.txt"
+            error_intento="$AI_DIR/error-intento-${intento}.log"
+
+            echo "Probando modelo: $model"
+            if timeout 120s opencode run --auto -m "$model" \
+              --file "$GITHUB_WORKSPACE/AGENTS.md" \
+              --file "$AI_DIR/contexto-game.txt" \
+              --file "$AI_DIR/entrada.json" \
+              "$(cat instrucciones.txt)" > "$salida_intento" 2> "$error_intento" \
+              && node "$GITHUB_WORKSPACE/.github/scripts/triage-issue.mjs" check "$salida_intento"; then
+              cp "$salida_intento" "$AI_DIR/salida.txt"
+              printf '%s' "$model" > "$AI_DIR/modelo.txt"
+              echo "Resumen generado con el modelo: $model"
+              exit 0
+            fi
+
+            echo "El modelo ${model} falló o devolvió una salida inválida; se probará el siguiente."
+            if [ -s "$error_intento" ]; then
+              tail -n 5 "$error_intento"
+            fi
           done
 
-          current_labels="$(gh issue view "$ISSUE_NUMBER" --repo "$REPO" --json labels --jq '.labels[].name')"
-          edit_args=()
-          for label in "${labels[@]}"; do
-            edit_args+=(--add-label "$label")
-          done
-          if [ "$matched" = true ] && grep -qx 'needs-triage' <<< "$current_labels"; then
-            edit_args+=(--remove-label 'needs-triage')
-          fi
+          echo "::warning::Ningún modelo pudo generar un resumen válido; se aplicará el respaldo."
 
-          gh issue edit "$ISSUE_NUMBER" --repo "$REPO" "${edit_args[@]}"
+      - name: Aplicar triaje al issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY_FILE: ${{ runner.temp }}/triage-ia/salida.txt
+        run: node .github/scripts/triage-issue.mjs apply
