@@ -40,5 +40,5 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
           export PATH="$HOME/.opencode/bin:$PATH"
-          opencode run --auto -m opencode/big-pickle -p "Responde al comentario en GitHub. Issue #${ISSUE_NUMBER}: ${ISSUE_TITLE}. Contexto: ${ISSUE_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
+          opencode run --auto -m opencode/big-pickle "Responde al comentario en GitHub. Issue #${ISSUE_NUMBER}: ${ISSUE_TITLE}. Contexto: ${ISSUE_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
           gh issue comment "${ISSUE_NUMBER}" --body-file respuesta.txt
