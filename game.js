@@ -198,6 +198,7 @@ class Ship {
     this.shootCooldown = 0;
     this.dead          = false;
     this.speedTimer    = 0;
+    this.shieldTimer   = 0;
   }
 
   update(dt) {
@@ -205,6 +206,7 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedTimer > 0) this.speedTimer -= dt;
+    if (this.shieldTimer > 0) this.shieldTimer -= dt;
 
     const ROT   = 3.5;   // rad/s
     const THRUST = 260;  // px/s²
@@ -266,15 +268,25 @@ class Ship {
       ctx.stroke();
     }
 
+    // Escudo activo: anillo alrededor de la nave
+    if (this.shieldTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0, 255, 255, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
 }
 
 // ── PowerUp ──────────────────────────────────────────────────────────────────
 class PowerUp {
-  constructor(x, y) {
+  constructor(x, y, kind = 'speed') {
     this.x    = x;
     this.y    = y;
+    this.kind  = kind; // 'speed' | 'shield'
     this.ttl  = 12;
     this.radius = 10;
     this.dead = false;
@@ -291,11 +303,11 @@ class PowerUp {
   draw() {
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.fillStyle = '#ff0';
+    ctx.fillStyle = this.kind === 'shield' ? '#0ff' : '#ff0';
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ff0';
+    ctx.strokeStyle = this.kind === 'shield' ? '#0ff' : '#ff0';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(-this.radius - 4, 0);
@@ -357,8 +369,8 @@ function spawnAsteroids(count) {
   }
 }
 
-function spawnPowerUp() {
-  powerUps.push(new PowerUp(rand(0, W), rand(0, H)));
+function spawnPowerUp(kind) {
+  powerUps.push(new PowerUp(rand(0, W), rand(0, H), kind));
 }
 
 function hasActiveShootingStar(arr) {
@@ -386,7 +398,8 @@ function updatePowerUps(dt) {
     for (const p of powerUps) {
       if (dist(ship, p) < ship.radius + p.radius) {
         p.dead = true;
-        ship.speedTimer = 5; // reinicia a 5 s aunque ya hubiera un efecto activo
+        if (p.kind === 'shield') ship.shieldTimer = 5; // reinicia a 5 s aunque ya hubiera un efecto activo
+        else ship.speedTimer = 5;
       }
     }
     powerUps = powerUps.filter(p => !p.dead);
@@ -432,6 +445,33 @@ function killShip() {
   }
 }
 
+// Destruye un asteroide (impacto de bala, colisión absorbida por el escudo, etc.).
+// Devuelve los asteroides hijos (por split) y, si corresponde, la próxima estrella fugaz.
+function destroyAsteroid(a) {
+  const res = { newAsteroids: [], shootingStar: null };
+  if (a.isShootingStar) {
+    score += SHOOTING_STAR_POINTS;
+    explode(a.x, a.y, SHOOTING_STAR_EXPLOSIONS);
+  } else {
+    score += POINTS[a.size];
+    explode(a.x, a.y, a.size * 5);
+    res.newAsteroids.push(...a.split());
+  }
+  // Power-ups "Velocidad" y "Escudo", cada uno con p=15%
+  if (Math.random() < 0.15) spawnPowerUp('speed');
+  if (Math.random() < 0.15) spawnPowerUp('shield');
+  // Posible estrella fugaz
+  if (!a.isShootingStar && Math.random() < SHOOTING_STAR_CHANCE &&
+      !hasActiveShootingStar(asteroids) && !hasActiveShootingStar(res.newAsteroids)) {
+    res.shootingStar = { x: a.x, y: a.y };
+  }
+  // El escudo se recupera con cada asteroide destruido (mientras esté activo)
+  if (ship && ship.shieldTimer > 0) {
+    ship.shieldTimer = Math.min(5, ship.shieldTimer + 2);
+  }
+  return res;
+}
+
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
   if (state === 'gameover') {
@@ -464,6 +504,13 @@ function update(dt) {
   particles.forEach(p => p.update(dt));
   updatePowerUps(dt);
 
+  // El escudo absorbe las balas que hayan llegado a la zona de la nave
+  if (ship && !ship.dead && ship.shieldTimer > 0) {
+    for (const b of bullets) {
+      if (!b.dead && dist(b, ship) < ship.radius + b.radius) b.dead = true;
+    }
+  }
+
   bullets   = bullets.filter(b => !b.dead);
   particles = particles.filter(p => !p.dead);
 
@@ -475,20 +522,9 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        if (a.isShootingStar) {
-          score += SHOOTING_STAR_POINTS;
-          explode(a.x, a.y, SHOOTING_STAR_EXPLOSIONS);
-        } else {
-          score += POINTS[a.size];
-          explode(a.x, a.y, a.size * 5);
-          newAsteroids.push(...a.split());
-        }
-        if (Math.random() < 0.15) spawnPowerUp(); // power-up "Velocidad"
-        if (!a.isShootingStar && Math.random() < SHOOTING_STAR_CHANCE &&
-            !hasActiveShootingStar(asteroids) && !hasActiveShootingStar(newAsteroids) &&
-            !pendingShootingStar) {
-          pendingShootingStar = { x: a.x, y: a.y };
-        }
+        const res = destroyAsteroid(a);
+        newAsteroids.push(...res.newAsteroids);
+        if (res.shootingStar && !pendingShootingStar) pendingShootingStar = res.shootingStar;
       }
     }
   }
@@ -499,13 +535,28 @@ function update(dt) {
   bullets   = bullets.filter(b => !b.dead);
 
   // Nave vs asteroide
+  // Con el escudo activo, el impacto no mata a la nave: el asteroide se destruye con su efecto normal.
+  const shieldShattered = [];
   if (ship.invincible <= 0) {
     for (const a of asteroids) {
       if (dist(ship, a) < ship.radius + a.radius * 0.82) {
-        killShip();
-        break;
+        if (ship.shieldTimer > 0) {
+          a.dead = true;
+          const res = destroyAsteroid(a);
+          shieldShattered.push(...res.newAsteroids);
+          if (res.shootingStar && !pendingShootingStar) pendingShootingStar = res.shootingStar;
+        } else {
+          killShip();
+          break;
+        }
       }
     }
+  }
+  if (shieldShattered.length > 0) {
+    asteroids = asteroids.filter(a => !a.dead).concat(shieldShattered);
+  }
+  if (pendingShootingStar && asteroids.some(a => !a.isShootingStar) && !hasActiveShootingStar(asteroids)) {
+    asteroids.push(spawnShootingStar(pendingShootingStar.x, pendingShootingStar.y));
   }
 
   // Nivel completado (la estrella fugaz no bloquea el nivel)
@@ -550,6 +601,15 @@ function drawHUD() {
     ctx.fillRect(14, 48, 100, 6);
     ctx.fillStyle = '#ff0';
     ctx.fillRect(14, 48, Math.round(100 * frac), 6);
+  }
+
+  // Barra del efecto "Escudo"
+  if (typeof ship !== 'undefined' && ship && !ship.dead && ship.shieldTimer > 0) {
+    const frac = Math.max(0, Math.min(1, ship.shieldTimer / 5));
+    ctx.fillStyle = '#444';
+    ctx.fillRect(114, 48, 100, 6);
+    ctx.fillStyle = '#0ff';
+    ctx.fillRect(114, 48, Math.round(100 * frac), 6);
   }
 }
 
