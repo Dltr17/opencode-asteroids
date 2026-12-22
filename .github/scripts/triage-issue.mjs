@@ -423,10 +423,16 @@ if (isMain) {
         body: typeof issue.body === 'string' ? issue.body : '',
       };
       process.stdout.write(JSON.stringify(data));
+    } else if (command === 'check') {
+      const file = process.argv[3];
+      if (!file || !loadAiResult(file)) {
+        console.error(`Salida de IA inválida o vacía: ${file ?? '(sin archivo)'}`);
+        process.exitCode = 1;
+      }
     } else if (command === 'apply') {
       await applyTriage();
     } else {
-      console.error('Uso: node .github/scripts/triage-issue.mjs <prompt|data|apply>');
+      console.error('Uso: node .github/scripts/triage-issue.mjs <prompt|data|check|apply>');
       process.exitCode = 2;
     }
   } catch (error) {

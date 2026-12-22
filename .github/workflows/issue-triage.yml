@@ -44,10 +44,13 @@ jobs:
 
       - name: Generar resumen con OpenCode
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_MODEL: opencode/big-pickle
+          OPENCODE_MODELS: |
+            opencode/big-pickle
+            opencode/mimo-v2.6-flash-free
+            opencode/nemotron-3.5-lightning-free
           AI_DIR: ${{ runner.temp }}/triage-ia
         run: |
           set -euo pipefail
@@ -60,11 +63,39 @@ jobs:
           export PATH="$HOME/.opencode/bin:$PATH"
 
           cd "$AI_DIR"
-          timeout 180s opencode run --auto -m "$OPENCODE_MODEL" \
-            --file "$GITHUB_WORKSPACE/AGENTS.md" \
-            --file "$GITHUB_WORKSPACE/game.js" \
-            --file "$AI_DIR/entrada.json" \
-            "$(cat instrucciones.txt)" > "$AI_DIR/salida.txt"
+          rm -f salida.txt modelo.txt
+          mapfile -t MODELS <<< "$OPENCODE_MODELS"
+          intento=0
+
+          for model in "${MODELS[@]}"; do
+            if [ -z "$model" ]; then
+              continue
+            fi
+            intento=$((intento + 1))
+            salida_intento="$AI_DIR/salida-intento-${intento}.txt"
+            error_intento="$AI_DIR/error-intento-${intento}.log"
+
+            echo "Probando modelo: $model"
+            if timeout 120s opencode run --auto -m "$model" \
+              --file "$GITHUB_WORKSPACE/AGENTS.md" \
+              --file "$GITHUB_WORKSPACE/game.js" \
+              --file "$AI_DIR/entrada.json" \
+              "$(cat instrucciones.txt)" > "$salida_intento" 2> "$error_intento" \
+              && node "$GITHUB_WORKSPACE/.github/scripts/triage-issue.mjs" check "$salida_intento"; then
+              cp "$salida_intento" "$AI_DIR/salida.txt"
+              printf '%s' "$model" > "$AI_DIR/modelo.txt"
+              echo "Resumen generado con el modelo: $model"
+              exit 0
+            fi
+
+            echo "::warning::El modelo ${model} falló o devolvió una salida inválida; se probará el siguiente."
+            if [ -s "$error_intento" ]; then
+              tail -n 5 "$error_intento"
+            fi
+          done
+
+          echo "::warning::Ningún modelo pudo generar un resumen válido; se aplicará el cuerpo de respaldo."
+          exit 1
 
       - name: Publicar salida de la IA
         if: always()
