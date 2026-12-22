@@ -47,9 +47,6 @@ jobs:
           opencode run --auto -m opencode/big-pickle \
             "Issue/PR #${TARGET_NUMBER}: ${TARGET_TITLE}. ${TARGET_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
 
-          if [ -s respuesta.txt ]; then
-            gh issue comment "${TARGET_NUMBER}" --body-file respuesta.txt || true
-          fi
           rm -f respuesta.txt
 
           if [ -n "$(git status --porcelain)" ]; then
@@ -60,8 +57,21 @@ jobs:
             git add -A
             git commit -m "feat: issue #${TARGET_NUMBER} (${{ github.run_id }})"
             git push -u origin "$BRANCH"
-            gh pr create \
-              --title "feat: issue #${TARGET_NUMBER} [${{ github.run_id }}]" \
-              --body "Closes #${TARGET_NUMBER} — Run ID: ${{ github.run_id }}" \
-              --head "$BRANCH"
+
+            SHA="$(git rev-parse --short HEAD)"
+            FILES="$(git show --stat --oneline HEAD | tail -n +2)"
+            PR_URL="${{ github.server_url }}/${{ github.repository }}/compare/${BRANCH}?expand=1"
+
+            {
+              echo "Rama creada: \`${BRANCH}\`"
+              echo "Commit: \`${SHA}\`"
+              echo "Crear PR (manual): ${PR_URL}"
+              echo ""
+              echo '```text'
+              echo "$FILES"
+              echo '```'
+            } > reporte_git.txt
+
+            gh issue comment "${TARGET_NUMBER}" --body-file reporte_git.txt || true
+            rm -f reporte_git.txt
           fi
