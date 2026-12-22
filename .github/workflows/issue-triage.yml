@@ -15,7 +15,7 @@ jobs:
     name: Generar resumen
     if: github.event.issue.user.type != 'Bot'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     permissions:
       contents: read
     steps:
@@ -33,6 +33,8 @@ jobs:
           mkdir -p "$AI_DIR"
           node .github/scripts/triage-issue.mjs prompt > "$AI_DIR/instrucciones.txt"
           node .github/scripts/triage-issue.mjs data > "$AI_DIR/entrada.json"
+          node .github/scripts/triage-issue.mjs context game.js > "$AI_DIR/estructura-game.txt"
+          : > "$AI_DIR/salida.txt"
           cat > "$AI_DIR/opencode.json" <<'JSON'
           {
             "$schema": "https://opencode.ai/config.json",
@@ -43,27 +45,31 @@ jobs:
           JSON
 
       - name: Generar resumen con OpenCode
-        continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_MODELS: |
             opencode/big-pickle
             opencode/mimo-v2.6-flash-free
             opencode/nemotron-3.5-lightning-free
+            opencode/subq-savant-1.4-free
+            opencode/muse-ember-1.1-free
+            opencode/flint-v1.1-free
           AI_DIR: ${{ runner.temp }}/triage-ia
         run: |
           set -euo pipefail
+          : > "$AI_DIR/salida.txt"
+          rm -f "$AI_DIR/modelo.txt"
+
           if [ -z "${OPENCODE_API_KEY:-}" ]; then
-            echo "::warning::OPENCODE_API_KEY no está configurado; se omite el resumen automático."
-            exit 1
+            echo "::warning::OPENCODE_API_KEY no está configurado; se aplicará el cuerpo de respaldo."
+            exit 0
           fi
 
           curl -fsSL https://opencode.ai/install | bash
           export PATH="$HOME/.opencode/bin:$PATH"
 
           cd "$AI_DIR"
-          rm -f salida.txt modelo.txt
           mapfile -t MODELS <<< "$OPENCODE_MODELS"
           intento=0
 
@@ -78,7 +84,7 @@ jobs:
             echo "Probando modelo: $model"
             if timeout 120s opencode run --auto -m "$model" \
               --file "$GITHUB_WORKSPACE/AGENTS.md" \
-              --file "$GITHUB_WORKSPACE/game.js" \
+              --file "$AI_DIR/estructura-game.txt" \
               --file "$AI_DIR/entrada.json" \
               "$(cat instrucciones.txt)" > "$salida_intento" 2> "$error_intento" \
               && node "$GITHUB_WORKSPACE/.github/scripts/triage-issue.mjs" check "$salida_intento"; then
@@ -88,22 +94,21 @@ jobs:
               exit 0
             fi
 
-            echo "::warning::El modelo ${model} falló o devolvió una salida inválida; se probará el siguiente."
+            echo "El modelo ${model} falló o devolvió una salida inválida; se probará el siguiente."
             if [ -s "$error_intento" ]; then
               tail -n 5 "$error_intento"
             fi
           done
 
           echo "::warning::Ningún modelo pudo generar un resumen válido; se aplicará el cuerpo de respaldo."
-          exit 1
 
       - name: Publicar salida de la IA
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: resumen-ia
           path: ${{ runner.temp }}/triage-ia/salida.txt
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 1
 
   triage:
@@ -124,7 +129,7 @@ jobs:
 
       - name: Descargar salida de la IA
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: resumen-ia
           path: ${{ runner.temp }}/resumen-ia
