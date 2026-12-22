@@ -1,0 +1,17 @@
+# Worktrees
+.worktrees/
+worktrees/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+
+# Logs / deps
+node_modules/
+*.log
+npm-debug.log*
