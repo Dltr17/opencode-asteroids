@@ -45,9 +45,7 @@ jobs:
           export PATH="$HOME/.opencode/bin:$PATH"
 
           opencode run --auto -m opencode/big-pickle \
-            "Issue/PR #${TARGET_NUMBER}: ${TARGET_TITLE}. ${TARGET_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
-
-          rm -f respuesta.txt
+                      "Issue/PR #${TARGET_NUMBER}: ${TARGET_TITLE}. ${TARGET_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
 
           if [ -n "$(git status --porcelain)" ]; then
             BRANCH="opencode/issue-${TARGET_NUMBER}-${{ github.run_id }}"
@@ -55,7 +53,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git checkout -b "$BRANCH"
             git add -A
-            git commit -m "feat: issue #${TARGET_NUMBER} (${{ github.run_id }})"
+            git commit -m "feat: issue #${TARGET_NUMBER} (${ github.run_id })"
             git push -u origin "$BRANCH"
 
             SHA="$(git rev-parse --short HEAD)"
@@ -70,8 +68,16 @@ jobs:
               echo '```text'
               echo "$FILES"
               echo '```'
+              echo ""
+              echo "---"
+              echo ""
+              cat respuesta.txt
             } > reporte_git.txt
 
             gh issue comment "${TARGET_NUMBER}" --body-file reporte_git.txt || true
             rm -f reporte_git.txt
+          elif [ -s respuesta.txt ]; then
+            gh issue comment "${TARGET_NUMBER}" --body-file respuesta.txt || true
           fi
+
+          rm -f respuesta.txt
