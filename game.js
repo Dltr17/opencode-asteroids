@@ -34,7 +34,8 @@ const SKINS = [
   { nombre: 'Clásica',  color: '#fff',  llama: 'rgba(255,130,0,0.85)' },
   { nombre: 'Neón',     color: '#0ff',  llama: 'rgba(0,255,255,0.9)' },
   { nombre: 'Acero',    color: '#9aa',  llama: 'rgba(200,200,255,0.9)' },
-  { nombre: 'Aurora',   color: '#f0f',  llama: 'rgba(255,80,255,0.9)' }
+  { nombre: 'Aurora',   color: '#f0f',  llama: 'rgba(255,80,255,0.9)' },
+  { nombre: 'Morada',   color: '#a64dff', llama: 'rgba(190,90,255,0.9)', escala: 2, multiplicador: 2 }
 ];
 let currentSkin = 0;
 const SKIN_STORAGE_KEY = 'asteroids-skin';
@@ -44,6 +45,14 @@ const PLANETS = ['Mercurio', 'Venus', 'Tierra', 'Marte', 'Júpiter', 'Saturno', 
 
 function getActiveSkin() {
   return SKINS[currentSkin] || SKINS[0];
+}
+
+function getShipScale() {
+  return getActiveSkin().escala || 1;
+}
+
+function getScoreMultiplier() {
+  return getActiveSkin().multiplicador || 1;
 }
 
 function setSkin(i) {
@@ -218,13 +227,16 @@ class ShootingStar extends Asteroid {
 class Ship {
   constructor() { this.reset(); }
 
+  get radius() {
+    return 12 * getShipScale();
+  }
+
   reset() {
     this.x      = W / 2;
     this.y      = H / 2;
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
@@ -265,7 +277,7 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
+    const NOSE = 21 * getShipScale();
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
     if (this.tripleTimer > 0) {
@@ -292,6 +304,7 @@ class Ship {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
+    ctx.scale(getShipScale(), getShipScale());
     ctx.strokeStyle = getActiveSkin().color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
@@ -498,11 +511,12 @@ function killShip() {
 // Devuelve los asteroides hijos (por split) y, si corresponde, la próxima estrella fugaz.
 function destroyAsteroid(a) {
   const res = { newAsteroids: [], shootingStar: null };
+  const mul = getScoreMultiplier();
   if (a.isShootingStar) {
-    score += SHOOTING_STAR_POINTS;
+    score += SHOOTING_STAR_POINTS * mul;
     explode(a.x, a.y, SHOOTING_STAR_EXPLOSIONS);
   } else {
-    score += POINTS[a.size];
+    score += POINTS[a.size] * mul;
     explode(a.x, a.y, a.size * 5);
     res.newAsteroids.push(...a.split());
   }
@@ -622,6 +636,7 @@ function drawLifeIcon(x, y) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
+  ctx.scale(getShipScale(), getShipScale());
   ctx.strokeStyle = getActiveSkin().color;
   ctx.lineWidth   = 1.2;
   ctx.lineJoin    = 'round';
@@ -645,8 +660,9 @@ function drawHUD() {
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
+  const iconScale = getShipScale();
   for (let i = 0; i < lives; i++)
-    drawLifeIcon(W - 16 - i * 22, 18);
+    drawLifeIcon(W - 16 * iconScale - i * 22 * iconScale, 18 * iconScale);
 
   // Nombre de la skin activa
   ctx.textAlign = 'left';
