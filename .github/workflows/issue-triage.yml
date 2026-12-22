@@ -4,142 +4,74 @@ on:
   issues:
     types: [opened]
 
-permissions: {}
+permissions:
+  contents: read
+  issues: write
 
 concurrency:
-  group: triage-issue-${{ github.event.issue.number }}
+  group: issue-triage-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
-  resumen:
-    name: Generar resumen
+  triage:
+    name: Etiquetar issue
     if: github.event.issue.user.type != 'Bot'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Preparar entrada y configuración de OpenCode
-        env:
-          AI_DIR: ${{ runner.temp }}/triage-ia
-        run: |
-          set -euo pipefail
-          mkdir -p "$AI_DIR"
-          node .github/scripts/triage-issue.mjs prompt > "$AI_DIR/instrucciones.txt"
-          node .github/scripts/triage-issue.mjs data > "$AI_DIR/entrada.json"
-          node .github/scripts/triage-issue.mjs context game.js > "$AI_DIR/estructura-game.txt"
-          : > "$AI_DIR/salida.txt"
-          cat > "$AI_DIR/opencode.json" <<'JSON'
-          {
-            "$schema": "https://opencode.ai/config.json",
-            "permissions": [
-              { "action": "*", "resource": "*", "effect": "deny" }
-            ]
-          }
-          JSON
-
-      - name: Generar resumen con OpenCode
-        timeout-minutes: 17
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_MODELS: |
-            opencode/big-pickle
-            opencode/deepseek-v4.1-flash-free
-            opencode/mimo-v2.6-flash-free
-            opencode/nemotron-3.5-lightning-free
-            opencode/subq-savant-1.4-free
-            opencode/muse-ember-1.1-free
-            opencode/flint-v1.1-free
-          AI_DIR: ${{ runner.temp }}/triage-ia
-        run: |
-          set -euo pipefail
-          : > "$AI_DIR/salida.txt"
-          rm -f "$AI_DIR/modelo.txt"
-
-          if [ -z "${OPENCODE_API_KEY:-}" ]; then
-            echo "::warning::OPENCODE_API_KEY no está configurado; se aplicará el cuerpo de respaldo."
-            exit 0
-          fi
-
-          curl -fsSL https://opencode.ai/install | bash
-          export PATH="$HOME/.opencode/bin:$PATH"
-
-          cd "$AI_DIR"
-          mapfile -t MODELS <<< "$OPENCODE_MODELS"
-          intento=0
-
-          for model in "${MODELS[@]}"; do
-            if [ -z "$model" ]; then
-              continue
-            fi
-            intento=$((intento + 1))
-            salida_intento="$AI_DIR/salida-intento-${intento}.txt"
-            error_intento="$AI_DIR/error-intento-${intento}.log"
-
-            echo "Probando modelo: $model"
-            if timeout 120s opencode run --auto -m "$model" \
-              --file "$GITHUB_WORKSPACE/AGENTS.md" \
-              --file "$AI_DIR/estructura-game.txt" \
-              --file "$AI_DIR/entrada.json" \
-              "$(cat instrucciones.txt)" > "$salida_intento" 2> "$error_intento" \
-              && node "$GITHUB_WORKSPACE/.github/scripts/triage-issue.mjs" check "$salida_intento"; then
-              cp "$salida_intento" "$AI_DIR/salida.txt"
-              printf '%s' "$model" > "$AI_DIR/modelo.txt"
-              echo "Resumen generado con el modelo: $model"
-              exit 0
-            fi
-
-            echo "El modelo ${model} falló o devolvió una salida inválida; se probará el siguiente."
-            if [ -s "$error_intento" ]; then
-              tail -n 5 "$error_intento"
-            fi
-          done
-
-          echo "::warning::Ningún modelo pudo generar un resumen válido; se aplicará el cuerpo de respaldo."
-
-      - name: Publicar salida de la IA
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: resumen-ia
-          path: ${{ runner.temp }}/triage-ia/salida.txt
-          if-no-files-found: error
-          retention-days: 1
-
-  triage:
-    name: Formatear y etiquetar
-    needs: resumen
-    if: always() && github.event.issue.user.type != 'Bot'
-    runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Descargar salida de la IA
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          name: resumen-ia
-          path: ${{ runner.temp }}/resumen-ia
-
-      - name: Aplicar triaje al issue
+      - name: Aplicar etiquetas por palabras clave
         env:
           GH_TOKEN: ${{ github.token }}
-          SUMMARY_FILE: ${{ runner.temp }}/resumen-ia/salida.txt
-          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BASE_SHA: ${{ github.sha }}
-          BASE_REF: ${{ github.event.repository.default_branch }}
-        run: node .github/scripts/triage-issue.mjs apply
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+
+          text="${ISSUE_TITLE:-}"$'\n'"${ISSUE_BODY:-}"
+          shopt -s nocasematch
+
+          labels=()
+          if [[ "$text" =~ (error|fallo|falla|bug|crash|no funciona|roto|rota|se rompe|problema|excepci[oó]n|pantalla en blanco) ]]; then
+            labels+=("bug")
+          fi
+          if [[ "$text" =~ (mejora|nueva funcionalidad|nueva caracter[ií]stica|feature|a[ñn]adir|agregar|implementar|sugerencia|ser[ií]a (bueno|genial)) ]]; then
+            labels+=("enhancement")
+          fi
+          if [[ "$text" =~ (pregunta|duda|ayuda|consulta|no entiendo) ]]; then
+            labels+=("question")
+          fi
+          if [[ "$text" =~ (documentaci[oó]n|readme|docs|ortograf[ií]a|typo) ]]; then
+            labels+=("documentation")
+          fi
+
+          if [ ${#labels[@]} -eq 0 ]; then
+            labels=("needs-triage")
+            matched=false
+          else
+            matched=true
+          fi
+
+          declare -A colors=(
+            [bug]="d73a4a"
+            [enhancement]="a2eeef"
+            [question]="d876e3"
+            [documentation]="0075ca"
+            [needs-triage]="fbca04"
+          )
+
+          for label in "${labels[@]}"; do
+            gh label create "$label" --repo "$REPO" --color "${colors[$label]}" >/dev/null 2>&1 || true
+          done
+
+          current_labels="$(gh issue view "$ISSUE_NUMBER" --repo "$REPO" --json labels --jq '.labels[].name')"
+          edit_args=()
+          for label in "${labels[@]}"; do
+            edit_args+=(--add-label "$label")
+          done
+          if [ "$matched" = true ] && grep -qx 'needs-triage' <<< "$current_labels"; then
+            edit_args+=(--remove-label 'needs-triage')
+          fi
+
+          gh issue edit "$ISSUE_NUMBER" --repo "$REPO" "${edit_args[@]}"

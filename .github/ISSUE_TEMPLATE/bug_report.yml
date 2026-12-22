@@ -1,0 +1,45 @@
+name: Reporte de bug
+description: Informa de un error o comportamiento inesperado en el juego
+title: "[Bug]: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a mejorar el juego. Completa todos los campos para que podamos reproducir y revisar el problema.
+  - type: textarea
+    id: resumen
+    attributes:
+      label: Resumen
+      description: Explica brevemente qué ocurre.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos-reproducir
+    attributes:
+      label: Pasos para reproducir
+      description: Indica los pasos exactos para reproducir el problema.
+      placeholder: |
+        1. Abrir el juego
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: comportamiento-esperado
+    attributes:
+      label: Comportamiento esperado
+      description: ¿Qué debería haber ocurrido?
+    validations:
+      required: true
+  - type: textarea
+    id: entorno
+    attributes:
+      label: Entorno
+      description: Indica navegador, sistema operativo y cualquier otro dato relevante.
+      placeholder: |
+        - Navegador:
+        - Sistema operativo:
+        - Versión del juego o commit:
+    validations:
+      required: true
