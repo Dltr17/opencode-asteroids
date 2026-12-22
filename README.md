@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `1`–`4`   | Cambiar de skin |
 
 ## Puntuación
 
@@ -45,3 +46,4 @@ Luego visita `http://localhost:3000`.
 - Partículas de explosión al destruir asteroides
 - Power-up "Velocidad": al ser recogido, la nave se mueve al doble de velocidad durante 5 segundos (recoger otro reinicia el tiempo; al morir o pasar de nivel se cancela)
 - Power-up "Escudo": al ser recogido, la nave queda protegida durante 5 segundos; mientras esté activo, las balas que lleguen a la nave se destruyen y una colisión con un asteroide no la mata (el asteroide se destruye con su efecto normal). Se recupera añadiendo 2 s por cada asteroide destruido (máximo 5 s)
+- Power-up "Disparo triple": al ser recogido, la nave dispara 3 veces en línea recta durante 5 segundos (recoger otro reinicia el tiempo; al morir o pasar de nivel se cancela)

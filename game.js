@@ -199,6 +199,7 @@ class Ship {
     this.dead          = false;
     this.speedTimer    = 0;
     this.shieldTimer   = 0;
+    this.tripleTimer   = 0;
   }
 
   update(dt) {
@@ -207,6 +208,7 @@ class Ship {
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedTimer > 0) this.speedTimer -= dt;
     if (this.shieldTimer > 0) this.shieldTimer -= dt;
+    if (this.tripleTimer > 0) this.tripleTimer -= dt;
 
     const ROT   = 3.5;   // rad/s
     const THRUST = 260;  // px/s²
@@ -234,6 +236,19 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    if (this.tripleTimer > 0) {
+      // "Disparo triple": 3 balas en línea recta, espaciadas en el tiempo
+      const SPEED = 520; // misma velocidad que las balas normales
+      const dt = 0.1;   // separación entre balas (s)
+      const dx = Math.cos(this.angle);
+      const dy = Math.sin(this.angle);
+      const shots = [];
+      for (let i = 0; i < 3; i++) {
+        const d = i * dt * SPEED;
+        shots.push(new Bullet(ox + dx * d, oy + dy * d, this.angle));
+      }
+      return shots;
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -283,12 +298,12 @@ class Ship {
 
 // ── PowerUp ──────────────────────────────────────────────────────────────────
 class PowerUp {
-  constructor(x, y, kind = 'speed') {
+  constructor(x, y, kind = 'velocidad') {
     this.x    = x;
     this.y    = y;
-    this.kind  = kind; // 'speed' | 'shield'
     this.ttl  = 12;
     this.radius = 10;
+    this.kind = kind; // 'velocidad' | 'triple' | 'escudo'
     this.dead = false;
   }
 
@@ -303,11 +318,12 @@ class PowerUp {
   draw() {
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.fillStyle = this.kind === 'shield' ? '#0ff' : '#ff0';
+    const color = this.kind === 'escudo' ? '#0f0' : this.kind === 'triple' ? '#0ff' : '#ff0';
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = this.kind === 'shield' ? '#0ff' : '#ff0';
+    ctx.strokeStyle = color;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(-this.radius - 4, 0);
@@ -369,7 +385,7 @@ function spawnAsteroids(count) {
   }
 }
 
-function spawnPowerUp(kind) {
+function spawnPowerUp(kind = 'velocidad') {
   powerUps.push(new PowerUp(rand(0, W), rand(0, H), kind));
 }
 
@@ -398,7 +414,8 @@ function updatePowerUps(dt) {
     for (const p of powerUps) {
       if (dist(ship, p) < ship.radius + p.radius) {
         p.dead = true;
-        if (p.kind === 'shield') ship.shieldTimer = 5; // reinicia a 5 s aunque ya hubiera un efecto activo
+        if (p.kind === 'escudo') ship.shieldTimer = 5;
+        else if (p.kind === 'triple') ship.tripleTimer = 5;
         else ship.speedTimer = 5;
       }
     }
@@ -423,7 +440,7 @@ function nextLevel() {
   level++;
   bullets   = [];
   particles = [];
-  powerUps = []; // el efecto de "Velocidad" se cancela al resetear la nave
+  powerUps = []; // los efectos se cancelan al resetear la nave
   asteroids = []; // se descarta también cualquier estrella fugaz activa
   ship.reset();
   spawnAsteroids(3 + level);
@@ -457,9 +474,10 @@ function destroyAsteroid(a) {
     explode(a.x, a.y, a.size * 5);
     res.newAsteroids.push(...a.split());
   }
-  // Power-ups "Velocidad" y "Escudo", cada uno con p=15%
-  if (Math.random() < 0.15) spawnPowerUp('speed');
-  if (Math.random() < 0.15) spawnPowerUp('shield');
+  // Cada power-up aparece con p=15%.
+  if (Math.random() < 0.15) spawnPowerUp('velocidad');
+  if (Math.random() < 0.15) spawnPowerUp('triple');
+  if (Math.random() < 0.15) spawnPowerUp('escudo');
   // Posible estrella fugaz
   if (!a.isShootingStar && Math.random() < SHOOTING_STAR_CHANCE &&
       !hasActiveShootingStar(asteroids) && !hasActiveShootingStar(res.newAsteroids)) {
@@ -603,13 +621,21 @@ function drawHUD() {
     ctx.fillRect(14, 48, Math.round(100 * frac), 6);
   }
 
+  // Barra del efecto "Disparo triple" (tiempo restante de la nave)
+  if (typeof ship !== 'undefined' && ship && !ship.dead && ship.tripleTimer > 0) {
+    const frac = Math.max(0, Math.min(1, ship.tripleTimer / 5));
+    ctx.fillStyle = '#444';
+    ctx.fillRect(14, 57, 100, 6);
+    ctx.fillStyle = '#0ff';
+    ctx.fillRect(14, 57, Math.round(100 * frac), 6);
+  }
   // Barra del efecto "Escudo"
   if (typeof ship !== 'undefined' && ship && !ship.dead && ship.shieldTimer > 0) {
     const frac = Math.max(0, Math.min(1, ship.shieldTimer / 5));
     ctx.fillStyle = '#444';
-    ctx.fillRect(114, 48, 100, 6);
-    ctx.fillStyle = '#0ff';
-    ctx.fillRect(114, 48, Math.round(100 * frac), 6);
+    ctx.fillRect(14, 66, 100, 6);
+    ctx.fillStyle = '#0f0';
+    ctx.fillRect(14, 66, Math.round(100 * frac), 6);
   }
 }
 
