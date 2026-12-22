@@ -198,6 +198,7 @@ class Ship {
     this.shootCooldown = 0;
     this.dead          = false;
     this.speedTimer    = 0;
+    this.tripleTimer   = 0;
   }
 
   update(dt) {
@@ -205,6 +206,7 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedTimer > 0) this.speedTimer -= dt;
+    if (this.tripleTimer > 0) this.tripleTimer -= dt;
 
     const ROT   = 3.5;   // rad/s
     const THRUST = 260;  // px/s²
@@ -232,6 +234,19 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    if (this.tripleTimer > 0) {
+      // "Disparo triple": 3 balas en línea recta, espaciadas en el tiempo
+      const SPEED = 520; // misma velocidad que las balas normales
+      const dt = 0.1;   // separación entre balas (s)
+      const dx = Math.cos(this.angle);
+      const dy = Math.sin(this.angle);
+      const shots = [];
+      for (let i = 0; i < 3; i++) {
+        const d = i * dt * SPEED;
+        shots.push(new Bullet(ox + dx * d, oy + dy * d, this.angle));
+      }
+      return shots;
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -272,11 +287,12 @@ class Ship {
 
 // ── PowerUp ──────────────────────────────────────────────────────────────────
 class PowerUp {
-  constructor(x, y) {
+  constructor(x, y, kind = 'velocidad') {
     this.x    = x;
     this.y    = y;
     this.ttl  = 12;
     this.radius = 10;
+    this.kind = kind; // 'velocidad' | 'triple'
     this.dead = false;
   }
 
@@ -291,11 +307,11 @@ class PowerUp {
   draw() {
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.fillStyle = '#ff0';
+    ctx.fillStyle = this.kind === 'triple' ? '#0ff' : '#ff0';
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ff0';
+    ctx.strokeStyle = this.kind === 'triple' ? '#0ff' : '#ff0';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(-this.radius - 4, 0);
@@ -357,8 +373,8 @@ function spawnAsteroids(count) {
   }
 }
 
-function spawnPowerUp() {
-  powerUps.push(new PowerUp(rand(0, W), rand(0, H)));
+function spawnPowerUp(kind = 'velocidad') {
+  powerUps.push(new PowerUp(rand(0, W), rand(0, H), kind));
 }
 
 function hasActiveShootingStar(arr) {
@@ -386,7 +402,8 @@ function updatePowerUps(dt) {
     for (const p of powerUps) {
       if (dist(ship, p) < ship.radius + p.radius) {
         p.dead = true;
-        ship.speedTimer = 5; // reinicia a 5 s aunque ya hubiera un efecto activo
+        if (p.kind === 'triple') ship.tripleTimer = 5; // reinicia a 5 s aunque ya hubiera un efecto activo
+        else ship.speedTimer = 5;
       }
     }
     powerUps = powerUps.filter(p => !p.dead);
@@ -410,7 +427,7 @@ function nextLevel() {
   level++;
   bullets   = [];
   particles = [];
-  powerUps = []; // el efecto de "Velocidad" se cancela al resetear la nave
+  powerUps = []; // los efectos ("Velocidad", "Disparo triple") se cancelan al resetear la nave
   asteroids = []; // se descarta también cualquier estrella fugaz activa
   ship.reset();
   spawnAsteroids(3 + level);
@@ -483,7 +500,8 @@ function update(dt) {
           explode(a.x, a.y, a.size * 5);
           newAsteroids.push(...a.split());
         }
-        if (Math.random() < 0.15) spawnPowerUp(); // power-up "Velocidad"
+        if (Math.random() < 0.15) spawnPowerUp('velocidad'); // power-up "Velocidad"
+        if (Math.random() < 0.15) spawnPowerUp('triple'); // power-up "Disparo triple"
         if (!a.isShootingStar && Math.random() < SHOOTING_STAR_CHANCE &&
             !hasActiveShootingStar(asteroids) && !hasActiveShootingStar(newAsteroids) &&
             !pendingShootingStar) {
@@ -550,6 +568,15 @@ function drawHUD() {
     ctx.fillRect(14, 48, 100, 6);
     ctx.fillStyle = '#ff0';
     ctx.fillRect(14, 48, Math.round(100 * frac), 6);
+  }
+
+  // Barra del efecto "Disparo triple" (tiempo restante de la nave)
+  if (typeof ship !== 'undefined' && ship && !ship.dead && ship.tripleTimer > 0) {
+    const frac = Math.max(0, Math.min(1, ship.tripleTimer / 5));
+    ctx.fillStyle = '#444';
+    ctx.fillRect(14, 57, 100, 6);
+    ctx.fillStyle = '#0ff';
+    ctx.fillRect(14, 57, Math.round(100 * frac), 6);
   }
 }
 
