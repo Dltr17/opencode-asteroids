@@ -15,7 +15,7 @@ jobs:
     name: Generar resumen
     if: github.event.issue.user.type != 'Bot'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -45,11 +45,12 @@ jobs:
           JSON
 
       - name: Generar resumen con OpenCode
-        timeout-minutes: 15
+        timeout-minutes: 17
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_MODELS: |
             opencode/big-pickle
+            opencode/deepseek-v4.1-flash-free
             opencode/mimo-v2.6-flash-free
             opencode/nemotron-3.5-lightning-free
             opencode/subq-savant-1.4-free
