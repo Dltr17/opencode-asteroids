@@ -29,6 +29,38 @@ const dist  = (a, b)   => Math.hypot(a.x - b.x, a.y - b.y);
 const rand  = (min, max) => min + Math.random() * (max - min);
 const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
+// ── Skins ────────────────────────────────────────────────────────────────────
+const SKINS = [
+  { nombre: 'Clásica',  color: '#fff',  llama: 'rgba(255,130,0,0.85)' },
+  { nombre: 'Neón',     color: '#0ff',  llama: 'rgba(0,255,255,0.9)' },
+  { nombre: 'Acero',    color: '#9aa',  llama: 'rgba(200,200,255,0.9)' },
+  { nombre: 'Aurora',   color: '#f0f',  llama: 'rgba(255,80,255,0.9)' }
+];
+let currentSkin = 0;
+const SKIN_STORAGE_KEY = 'asteroids-skin';
+
+// Nombres de los planetas del sistema solar
+const PLANETS = ['Mercurio', 'Venus', 'Tierra', 'Marte', 'Júpiter', 'Saturno', 'Urano', 'Neptuno'];
+
+function getActiveSkin() {
+  return SKINS[currentSkin] || SKINS[0];
+}
+
+function setSkin(i) {
+  if (i < 0 || i >= SKINS.length || i === currentSkin) return;
+  currentSkin = i;
+  try { localStorage.setItem(SKIN_STORAGE_KEY, String(i)); } catch (e) { /* sin almacenamiento */ }
+}
+
+function loadSkin() {
+  try {
+    const v = parseInt(localStorage.getItem(SKIN_STORAGE_KEY), 10);
+    if (!isNaN(v) && v >= 0 && v < SKINS.length) currentSkin = v;
+  } catch (e) { /* sin almacenamiento */ }
+}
+
+loadSkin();
+
 // ── Bullet ────────────────────────────────────────────────────────────────────
 class Bullet {
   constructor(x, y, angle) {
@@ -260,7 +292,7 @@ class Ship {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = getActiveSkin().color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
@@ -279,7 +311,7 @@ class Ship {
       ctx.moveTo(-8, -4);
       ctx.lineTo(-8 - rand(6, 14), 0);
       ctx.lineTo(-8,  4);
-      ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
+      ctx.strokeStyle = getActiveSkin().llama;
       ctx.stroke();
     }
 
@@ -492,6 +524,10 @@ function destroyAsteroid(a) {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  // Selección de skin con las teclas 1-N
+  for (let i = 1; i <= SKINS.length; i++) {
+    if (pressed('Digit' + i)) setSkin(i - 1);
+  }
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     updatePowerUps(dt);
@@ -586,7 +622,7 @@ function drawLifeIcon(x, y) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = getActiveSkin().color;
   ctx.lineWidth   = 1.2;
   ctx.lineJoin    = 'round';
   ctx.beginPath();
@@ -611,6 +647,10 @@ function drawHUD() {
 
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
+
+  // Nombre de la skin activa
+  ctx.textAlign = 'left';
+  ctx.fillText(`SKIN: ${getActiveSkin().nombre}`, 14, 44);
 
   // Barra del efecto "Velocidad" (tiempo restante de la nave)
   if (typeof ship !== 'undefined' && ship && !ship.dead && ship.speedTimer > 0) {
