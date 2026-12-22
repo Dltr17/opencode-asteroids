@@ -6,39 +6,62 @@ on:
   pull_request_review_comment:
     types: [created]
 
+concurrency:
+  group: opencode-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event_name }}
+  cancel-in-progress: false
+
 jobs:
   opencode:
     if: |
       github.event.comment.user.type != 'Bot' &&
-      (contains(github.event.comment.body, '/oc') ||
-       contains(github.event.comment.body, '/opencode'))
+      (contains(github.event.comment.body, ' /oc') ||
+       startsWith(github.event.comment.body, '/oc') ||
+       contains(github.event.comment.body, ' /opencode') ||
+       startsWith(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-      contents: read
-      issues: write
+      contents: write
       pull-requests: write
+      issues: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
-          fetch-depth: 1
-          persist-credentials: false
+          persist-credentials: true
 
-      - name: Install OpenCode
-        run: |
-          curl -fsSL https://opencode.ai/install | bash
-          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
-
-      - name: Run OpenCode on comment
+      - name: Run opencode
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TARGET_TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+          TARGET_BODY: ${{ github.event.issue.body || github.event.pull_request.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
+          set -euo pipefail
+          curl -fsSL https://opencode.ai/install | bash
           export PATH="$HOME/.opencode/bin:$PATH"
-          opencode run --auto -m opencode/big-pickle "Responde al comentario en GitHub. Issue #${ISSUE_NUMBER}: ${ISSUE_TITLE}. Contexto: ${ISSUE_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
-          gh issue comment "${ISSUE_NUMBER}" --body-file respuesta.txt
+
+          opencode run --auto -m opencode/big-pickle \
+            "Issue/PR #${TARGET_NUMBER}: ${TARGET_TITLE}. ${TARGET_BODY}. Comentario: ${COMMENT_BODY}" > respuesta.txt
+
+          if [ -s respuesta.txt ]; then
+            gh issue comment "${TARGET_NUMBER}" --body-file respuesta.txt || true
+          fi
+          rm -f respuesta.txt
+
+          if [ -n "$(git status --porcelain)" ]; then
+            BRANCH="opencode/issue-${TARGET_NUMBER}-${{ github.run_id }}"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout -b "$BRANCH"
+            git add -A
+            git commit -m "feat: issue #${TARGET_NUMBER} (${{ github.run_id }})"
+            git push -u origin "$BRANCH"
+            gh pr create \
+              --title "feat: issue #${TARGET_NUMBER} [${{ github.run_id }}]" \
+              --body "Closes #${TARGET_NUMBER} — Run ID: ${{ github.run_id }}" \
+              --head "$BRANCH"
+          fi
