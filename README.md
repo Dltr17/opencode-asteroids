@@ -29,7 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
-| `1`–`4`   | Cambiar de skin |
+| `1`–`5`   | Cambiar de skin / nave |
 
 ## Puntuación
 
@@ -39,18 +39,19 @@ Luego visita `http://localhost:3000`.
 | Mediano   | 50     |
 | Pequeño   | 100    |
 
-## Skins
+## Skins / naves
 
-La apariencia de la nave se puede cambiar con las teclas `1`–`4`. Las skins disponibles son:
+La nave se puede cambiar con las teclas `1`–`5`. Las opciones disponibles son:
 
-| Tecla | Skin |
-| ----- | ---- |
-| `1` | Clásica |
-| `2` | Neón |
-| `3` | Acero |
-| `4` | Aurora |
+| Tecla | Skin | Tamaño | Puntos |
+| ----- | ---- | ------ | ------ |
+| `1` | Clásica | 1× | 1× |
+| `2` | Neón | 1× | 1× |
+| `3` | Acero | 1× | 1× |
+| `4` | Aurora | 1× | 1× |
+| `5` | Morada | 2× | 2× |
 
-La selección se guarda en `localStorage` y solo afecta a la apariencia (no cambia la física ni la puntuación).
+La selección se guarda en `localStorage`. Las skins `1`–`4` solo cambian la apariencia; la nave **Morada** (tecla `5`) es morada, dos veces más grande que la original y duplica los puntos obtenidos al destruir asteroides.
 
 ## Planetas
 
@@ -64,5 +65,5 @@ Nombres de los planetas del sistema solar: Mercurio, Venus, Tierra, Marte, Júpi
 - Power-up "Velocidad": al ser recogido, la nave se mueve al doble de velocidad durante 5 segundos (recoger otro reinicia el tiempo; al morir o pasar de nivel se cancela)
 - Power-up "Escudo": al ser recogido, la nave queda protegida durante 5 segundos; mientras esté activo, las balas que lleguen a la nave se destruyen y una colisión con un asteroide no la mata (el asteroide se destruye con su efecto normal). Se recupera añadiendo 2 s por cada asteroide destruido (máximo 5 s)
 - Power-up "Disparo triple": al ser recogido, la nave dispara 3 veces en línea recta durante 5 segundos (recoger otro reinicia el tiempo; al morir o pasar de nivel se cancela)
-- Sistema de skins: cambiar la apariencia de la nave con las teclas `1`–`4`; la selección se persiste en `localStorage` (solo cosmética)
+- Sistema de skins: cambiar de nave con las teclas `1`–`5`; la selección se persiste en `localStorage`. La nave "Morada" (`5`) mide el doble y otorga el doble de puntos
 - Nombres de los planetas del sistema solar (Mercurio, Venus, Tierra, Marte, Júpiter, Saturno, Urano, Neptuno)
